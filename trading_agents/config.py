@@ -31,6 +31,8 @@ class SkepticConfig:
     max_flagged_wallets: int = 0           # carteiras sinalizadas (scam, mixer, dev dump)
     max_confidence_without_news: float = 0.85
     max_price_drift_bps: float = 50.0      # preço andou desde a análise = sinal velho
+    # símbolos em que a checagem de carteiras é dispensada quando não há fonte on-chain
+    holder_check_exempt: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)

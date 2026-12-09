@@ -11,7 +11,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
 from .data import MarketData, ToolFailure
-from .models import Side, new_id
+from .models import Side, TradeOutcome, new_id
 
 
 @dataclass(frozen=True)
@@ -37,6 +37,23 @@ class Position:
 
 
 class Broker(ABC):
+    supports_short: bool = True     # spot (Binance) = False
+
+    def normalize_qty(self, symbol: str, qty: float) -> float:
+        """Arredonda PARA BAIXO ao lote aceito pela corretora."""
+        return qty
+
+    def normalize_stop(self, symbol: str, stop: float, side: Side) -> float:
+        """Arredonda o stop ao tick, sempre na direção da entrada (stop mais justo)."""
+        return stop
+
+    def min_notional(self, symbol: str) -> float:
+        return 0.0
+
+    @abstractmethod
+    def poll_closed(self) -> list[TradeOutcome]:
+        """Posições encerradas desde a última chamada (ex.: stop executado)."""
+
     @abstractmethod
     def equity(self) -> float: ...
     @abstractmethod
@@ -103,6 +120,20 @@ class PaperBroker(Broker):
 
     def register_position(self, pos: Position) -> None:
         self.positions[pos.order_id] = pos
+
+    def poll_closed(self) -> list[TradeOutcome]:
+        """No paper, o stop é simulado aqui: executa no pior entre stop e preço atual."""
+        out = []
+        for p in list(self.positions.values()):
+            q = self.feed.quote(p.symbol)
+            hit = (q.bid <= p.stop_price) if p.side is Side.BUY else (q.ask >= p.stop_price)
+            if not hit:
+                continue
+            exit_px = min(q.bid, p.stop_price) if p.side is Side.BUY else max(q.ask, p.stop_price)
+            pnl = self.close_position(p.order_id, exit_px)
+            out.append(TradeOutcome(p.order_id, p.symbol, p.side, p.qty, p.entry_price,
+                                    exit_px, round(pnl, 2), "stop_loss"))
+        return out
 
     def close_position(self, order_id: str, price: float) -> float:
         """Fecha a posição e devolve o PnL (inclui taxa de saída)."""

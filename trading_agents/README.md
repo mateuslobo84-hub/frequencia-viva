@@ -26,10 +26,37 @@ Python 3.10+, só biblioteca padrão. **Vem apenas em modo paper (simulado).**
 
 ```bash
 python -m trading_agents                                   # demonstração com 6 cenários
-python -m unittest discover -s trading_agents/tests -t .   # 26 testes, um para cada regra
+python -m unittest discover -s trading_agents/tests -t .   # 43 testes (regras + Binance simulada)
 ```
 
-## Para ligar em mercado real
+## Binance
+
+```bash
+# 1) PAPER com dados reais da Binance (sem chave, sem dinheiro). Comece aqui.
+python -m trading_agents.live --mode paper
+
+# 2) Teste de ordens na TESTNET (dinheiro de mentira). Chaves em https://testnet.binance.vision
+export BINANCE_TESTNET_API_KEY=...  BINANCE_TESTNET_API_SECRET=...
+python -m trading_agents.live --mode check-testnet
+
+# 3) DINHEIRO REAL
+export BINANCE_API_KEY=...  BINANCE_API_SECRET=...
+export BINANCE_LIVE_CONFIRM=SIM_ENTENDO_O_RISCO
+python -m trading_agents.live --mode live --max-position-usd 50
+
+# Depois de um HALT, investigue e libere:
+python -m trading_agents.live --resume "o que aconteceu e por que é seguro voltar"
+```
+
+- **Chave da API:** habilite só *Spot Trading*, **nunca saque**, e restrinja ao IP da sua máquina.
+- **Segunda fonte:** OKX (pública) confere o preço da Binance. Símbolo que a OKX não lista é vetado.
+- **Watchlist:** volume e liquidez são varridos nos símbolos de `--symbols` (padrão: 10 large caps). Pares listados depois que o robô ligou são detectados, mas o SKEPTIC veta por falta de dado de carteiras.
+- **Spot:** só compra. Sinais de venda são bloqueados pelo RISK (não existe venda a descoberto).
+- **Stop:** ordem `STOP_LOSS` na própria Binance, cobrindo a quantidade líquida (já descontada a taxa). Se o stop for cancelado ou sumir, o sistema para.
+- **Capital considerado:** saldo em USDT + posições abertas pelo robô. Outras moedas da conta são ignoradas.
+- **Notícias / on-chain:** não vêm da Binance. `BinanceData` aceita `news_source` e `holder_source` para plugar uma API.
+
+## Para ligar em outra corretora
 
 1. Implemente `MarketData` (`data.py`) para **duas fontes independentes** (ex.: duas corretoras via ccxt + API de notícias + API on-chain para holders).
 2. Implemente `Broker` (`broker.py`) para a sua corretora. Qualquer erro deve virar `ToolFailure`.

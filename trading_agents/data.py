@@ -19,6 +19,10 @@ class ToolFailure(RuntimeError):
     """Uma ferramenta externa (dados, corretora) quebrou."""
 
 
+class NotCovered(Exception):
+    """A fonte funciona, mas não tem esse dado/símbolo. Não é quebra: é falta de evidência."""
+
+
 @dataclass(frozen=True)
 class Quote:
     symbol: str
@@ -71,8 +75,8 @@ class NewsItem:
 @dataclass(frozen=True)
 class HolderInfo:
     symbol: str
-    top10_holder_pct: float
-    flagged_wallets: int
+    top10_holder_pct: float      # nan = sem dado
+    flagged_wallets: int         # -1 = sem dado
     ts: float
     source: str
 

@@ -54,11 +54,18 @@ class Executor:
         # ---- envio: exatamente o aprovado
         self._executed.add(order.id)
         ack = self.broker.market_order(order.id, order.symbol, order.side, order.qty)
+        exit_side = Side.SELL if order.side is Side.BUY else Side.BUY
         if (ack.symbol, ack.side, ack.qty, ack.client_order_id) != \
                 (order.symbol, order.side, order.qty, order.id):
-            raise ToolFailure(f"corretora devolveu algo diferente do aprovado: {ack}")
+            detail = ""
+            if ack.qty > 0:  # execução parcial/diferente: posição sem stop, zera uma vez
+                try:
+                    self.broker.market_order(order.id + ":emergency", ack.symbol, exit_side, ack.qty)
+                    detail = "; posição zerada em emergência"
+                except Exception as exc2:
+                    detail = f"; FALHA AO ZERAR, intervenção manual: {exc2}"
+            raise ToolFailure(f"corretora devolveu algo diferente do aprovado: {ack}{detail}")
 
-        exit_side = Side.SELL if order.side is Side.BUY else Side.BUY
         try:
             stop_id = self.broker.stop_order(order.id, order.symbol, exit_side,
                                              order.qty, order.stop_price)

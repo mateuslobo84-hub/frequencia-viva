@@ -17,10 +17,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .agents import Analyst, ExecutionRefused, Executor, Risk, Scout, Skeptic
-from .broker import PaperBroker
 from .data import MarketData, ToolFailure
 from .ledger import Ledger, LogFailure
-from .models import Role, Side, TradeOutcome, to_dict
+from .models import Role, to_dict
 
 
 class GovernanceError(RuntimeError):
@@ -158,21 +157,10 @@ class Orchestrator:
 
     # ------------------------------------------------------- acompanhamento
     def _monitor_positions(self) -> int:
-        """Fecha posições cujo stop foi atingido (no paper) e registra o resultado.
-        Prejuízo é registrado igual a lucro; o ledger não apaga nada."""
-        if not isinstance(self.broker, PaperBroker):
-            return 0  # numa corretora real, o stop roda na própria corretora; aqui seria reconciliação
+        """Registra posições encerradas (stop executado etc.). Prejuízo é registrado
+        igual a lucro; o ledger não apaga nada."""
         closed = 0
-        for p in list(self.broker.open_positions()):
-            q = self.feed.quote(p.symbol)
-            hit = (q.bid <= p.stop_price) if p.side is Side.BUY else (q.ask >= p.stop_price)
-            if not hit:
-                continue
-            # stop vira ordem a mercado: executa no pior entre stop e preço atual
-            exit_px = min(q.bid, p.stop_price) if p.side is Side.BUY else max(q.ask, p.stop_price)
-            pnl = self.broker.close_position(p.order_id, exit_px)
-            out = TradeOutcome(p.order_id, p.symbol, p.side, p.qty, p.entry_price,
-                               exit_px, round(pnl, 2), "stop_loss")
-            self.ledger.append("TRADE_CLOSED", Role.LOGGER, to_dict(out), ref=p.order_id)
+        for out in self.broker.poll_closed():
+            self.ledger.append("TRADE_CLOSED", Role.LOGGER, to_dict(out), ref=out.order_id)
             closed += 1
         return closed

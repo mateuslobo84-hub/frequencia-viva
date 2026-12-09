@@ -91,8 +91,11 @@ class Risk:
         if any(p.symbol == t.symbol for p in positions):
             return reject(f"já existe posição em {t.symbol}")
 
-        stop_dist = abs(entry - t.stop_price)
-        if stop_dist <= 0:
+        if t.side is Side.SELL and not self.broker.supports_short:
+            return reject("conta spot não permite venda a descoberto")
+        stop = self.broker.normalize_stop(t.symbol, t.stop_price, t.side)
+        stop_dist = abs(entry - stop)
+        if stop_dist <= 0 or (stop >= entry if t.side is Side.BUY else stop <= entry):
             return reject("sem stop-loss válido")
 
         exposure = sum(p.qty * p.entry_price for p in positions)
@@ -103,16 +106,16 @@ class Risk:
             "exposição total": max(0.0, equity * c.max_total_exposure_pct / 100 - exposure) / entry,
         }
         binding = min(caps, key=caps.get)
-        qty = _floor(min(caps.values()))
+        qty = self.broker.normalize_qty(t.symbol, _floor(min(caps.values())))
         # Invariante: RISK nunca aumenta
         assert qty <= requested_qty + 1e-12, "RISK tentou aumentar a posição"
 
-        if qty * entry < c.min_order_notional:
+        if qty <= 0 or qty * entry < max(c.min_order_notional, self.broker.min_notional(t.symbol)):
             return reject(f"tamanho após limites ({qty * entry:.2f} USD) abaixo do mínimo; limite: {binding}")
 
         order = ApprovedOrder(
             thesis_id=t.id, symbol=t.symbol, side=t.side, qty=qty,
-            stop_price=t.stop_price, reference_price=entry,
+            stop_price=stop, reference_price=entry,
             max_slippage_bps=c.max_slippage_bps,
             expires_at=min(self.now() + c.order_ttl_sec, t.valid_until),
         )

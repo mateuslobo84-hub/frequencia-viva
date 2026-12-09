@@ -3,10 +3,11 @@ em vez de confiar no que o analista entregou. Um único veto derruba a operaçã
 """
 from __future__ import annotations
 
+import math
 import time
 
 from ..config import SkepticConfig
-from ..data import MarketData
+from ..data import MarketData, NotCovered
 from ..models import Review, Role, Side, Thesis
 
 
@@ -52,13 +53,18 @@ class Skeptic:
 
         # Dados frescos, buscados agora, em duas fontes
         q1 = self.primary.quote(t.symbol)
-        q2 = self.secondary.quote(t.symbol)
+        try:
+            q2 = self.secondary.quote(t.symbol)
+        except NotCovered as exc:
+            q2 = None
+            vetoes.append(f"sem segunda fonte para conferir o preço: {exc}")
         age = now - q1.ts
         check(age <= c.max_data_age_sec, "cotação fresca",
               f"cotação da fonte primária com {age:.0f}s de atraso")
-        div = abs(q1.mid - q2.mid) / q1.mid * 10_000 if q1.mid else float("inf")
-        check(div <= c.max_cross_source_divergence_bps, "fontes batem",
-              f"dados não batem: {q1.source}={q1.mid:.6g} vs {q2.source}={q2.mid:.6g} ({div:.0f} bps)")
+        if q2 is not None:
+            div = abs(q1.mid - q2.mid) / q1.mid * 10_000 if q1.mid else float("inf")
+            check(div <= c.max_cross_source_divergence_bps, "fontes batem",
+                  f"dados não batem: {q1.source}={q1.mid:.6g} vs {q2.source}={q2.mid:.6g} ({div:.0f} bps)")
         drift = abs(q1.mid - t.entry_price) / t.entry_price * 10_000
         check(drift <= c.max_price_drift_bps, "preço não fugiu",
               f"preço andou {drift:.0f} bps desde a análise: sinal velho")
@@ -74,10 +80,17 @@ class Skeptic:
 
         # Carteiras perigosas
         h = self.primary.holders(t.symbol)
-        check(h.top10_holder_pct <= c.max_top10_holder_pct, "concentração ok",
-              f"top 10 carteiras têm {h.top10_holder_pct:.0f}% do supply")
-        check(h.flagged_wallets <= c.max_flagged_wallets, "sem carteiras sinalizadas",
-              f"{h.flagged_wallets} carteira(s) perigosa(s) sinalizada(s)")
+        if math.isnan(h.top10_holder_pct) or h.flagged_wallets < 0:
+            if t.symbol in c.holder_check_exempt:
+                ok.append("carteiras: isento (large cap configurado)")
+            else:
+                vetoes.append("sem dado de carteiras para este ativo: não dá para descartar risco")
+            h = None
+        if h is not None:
+            check(h.top10_holder_pct <= c.max_top10_holder_pct, "concentração ok",
+                  f"top 10 carteiras têm {h.top10_holder_pct:.0f}% do supply")
+            check(h.flagged_wallets <= c.max_flagged_wallets, "sem carteiras sinalizadas",
+                  f"{h.flagged_wallets} carteira(s) perigosa(s) sinalizada(s)")
 
         # O que o analista pode ter deixado passar
         has_news = any(e.metric == "news_sentiment" for e in t.evidence)

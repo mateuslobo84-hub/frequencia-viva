@@ -26,8 +26,20 @@ Python 3.10+, só biblioteca padrão. **Vem apenas em modo paper (simulado).**
 
 ```bash
 python -m trading_agents                                   # demonstração com 6 cenários
-python -m unittest discover -s trading_agents/tests -t .   # 43 testes (regras + Binance simulada)
+python -m unittest discover -s trading_agents/tests -t .   # 48 testes (regras + Binance simulada + backtest)
 ```
+
+## Backtest (antes de arriscar dinheiro)
+
+```bash
+python -m trading_agents.backtest              # 12 meses de velas de 5m reais, 10 ativos
+python -m trading_agents.backtest --days 180 --symbols BTCUSDT,ETHUSDT
+```
+
+Baixa o histórico da Binance (cache em `data_cache/`), reproduz SCOUT + ANALYST + RISK
+com taxa de 0,1% por lado e slippage, compara regras de saída e grava
+`backtest_resultado.md`. Livro de ofertas, notícias e checagens do SKEPTIC não existem
+no histórico de velas e ficam de fora.
 
 ## Binance
 

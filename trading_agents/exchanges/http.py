@@ -21,6 +21,8 @@ class UrllibTransport:
         self.ctx = ssl.create_default_context()
 
     def request(self, method, url, headers):
+        # Algumas APIs (ex.: OKX atrás do Cloudflare) recusam o User-Agent padrão do Python
+        headers = {"User-Agent": "trading-agents/1.0", "Accept": "application/json", **headers}
         req = urllib.request.Request(url, method=method, headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=self.timeout, context=self.ctx) as r:

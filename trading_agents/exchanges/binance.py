@@ -23,6 +23,7 @@ from ..models import Side, TradeOutcome
 from .http import Transport, UrllibTransport, parse_json
 
 MAINNET = "https://api.binance.com"
+PUBLIC_DATA = "https://data-api.binance.vision"   # espelho oficial só de dados públicos
 TESTNET = "https://testnet.binance.vision"
 
 

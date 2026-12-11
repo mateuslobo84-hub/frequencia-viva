@@ -19,7 +19,7 @@ from . import build_system
 from .broker import PaperBroker
 from .config import RiskConfig, SkepticConfig, SystemConfig
 from .data import ToolFailure
-from .exchanges.binance import MAINNET, TESTNET, BinanceBroker, BinanceClient, BinanceData
+from .exchanges.binance import MAINNET, PUBLIC_DATA, TESTNET, BinanceBroker, BinanceClient, BinanceData
 from .exchanges.okx import OkxQuoteFeed
 from .models import Side, new_id
 
@@ -50,7 +50,7 @@ def build(args):
             sys.exit(f"Modo real bloqueado. Defina BINANCE_LIVE_CONFIRM={LIVE_CONFIRM} se tem certeza.")
         client = BinanceClient(MAINNET, env("BINANCE_API_KEY"), env("BINANCE_API_SECRET"))
     else:
-        client = BinanceClient(MAINNET)  # paper: só dados públicos
+        client = BinanceClient(args.data_url)  # paper: só dados públicos, sem chave
     client.sync_time()
     data = BinanceData(client, symbols)
     okx = OkxQuoteFeed()
@@ -58,6 +58,7 @@ def build(args):
         broker = BinanceBroker(client, data, state_file=os.path.join(args.state, "positions.json"))
     else:
         broker = PaperBroker(data, starting_equity=args.paper_equity)
+        broker.supports_short = False  # paper espelha o spot: só compra
     return build_system(cfg, data, okx, broker), client
 
 
@@ -75,10 +76,15 @@ def run_loop(args):
             ts = time.strftime("%H:%M:%S")
             print(f"{ts} opp={rep.opportunities} teses={rep.theses} vetos={rep.vetoed} "
                   f"risk_bloq={rep.risk_rejected} exec={rep.executed} fechadas={rep.closed}")
+            cycles = getattr(args, "_n", 0) + 1
+            args._n = cycles
             if rep.halted:
                 print(f"\n*** SISTEMA PARADO: {rep.halt_reason}")
                 print("Investigue, depois retome com: python -m trading_agents.live --resume \"motivo\"")
                 sys.exit(2)
+            if args.cycles and cycles >= args.cycles:
+                print("Ciclos concluídos. Resumo:", orch.ledger.summary())
+                return
             time.sleep(args.interval)
     except KeyboardInterrupt:
         orch.ledger.append("OPERATOR_STOP", "OPERATOR", {"note": "Ctrl+C"})
@@ -124,6 +130,9 @@ def main():
     ap.add_argument("--state", default="state_binance")
     ap.add_argument("--paper-equity", type=float, default=10_000)
     ap.add_argument("--max-position-usd", type=float, default=2_000)
+    ap.add_argument("--data-url", default=PUBLIC_DATA,
+                    help="URL de dados no modo paper (padrão: espelho público oficial da Binance)")
+    ap.add_argument("--cycles", type=int, default=0, help="para depois de N ciclos (0 = sem fim)")
     ap.add_argument("--resume", metavar="MOTIVO", help="libera o sistema após um HALT")
     args = ap.parse_args()
 

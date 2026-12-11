@@ -49,6 +49,7 @@ python -m trading_agents.live --resume "o que aconteceu e por que é seguro volt
 ```
 
 - **Chave da API:** habilite só *Spot Trading*, **nunca saque**, e restrinja ao IP da sua máquina.
+- **Paper:** usa o espelho oficial de dados públicos da Binance (`data-api.binance.vision`) e só compra, igual ao spot. `--cycles N` para depois de N ciclos.
 - **Segunda fonte:** OKX (pública) confere o preço da Binance. Símbolo que a OKX não lista é vetado.
 - **Watchlist:** volume e liquidez são varridos nos símbolos de `--symbols` (padrão: 10 large caps). Pares listados depois que o robô ligou são detectados, mas o SKEPTIC veta por falta de dado de carteiras.
 - **Spot:** só compra. Sinais de venda são bloqueados pelo RISK (não existe venda a descoberto).
